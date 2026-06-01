@@ -89,7 +89,7 @@ async def get_my_chats(
                 last_message = {
                     "content": last_msg.content,
                     "message_type": last_msg.message_type,
-                    "created_at": last_msg.created_at.isoformat()
+                    "created_at": last_msg.created_at.isoformat() + "Z"
                 }
 
         result.append({
@@ -99,7 +99,8 @@ async def get_my_chats(
             "is_group": chat.is_group,
             "last_message": last_message,
             "other_user_id": other_user.id if other_user else None,
-            "other_user_online": other_user.is_online if other_user else None
+            "other_user_online": other_user.is_online if other_user else None,
+            "created_at": chat.created_at.isoformat() + "Z"
         })
 
     return result
@@ -130,11 +131,15 @@ async def send_message(
     if not await ChatService.is_chat_member(db, chat_id, current_user.id):
         raise HTTPException(status_code=403, detail="Нет доступа к чату")
 
+    # If it's a sticker, the content is actually the URL
+    file_url = data.content if data.message_type == "sticker" else None
+
     message = await MessageService.create_message(
         db, chat_id, current_user.id,
         content=data.content,
         message_type=data.message_type,
-        reply_to_id=data.reply_to_id
+        reply_to_id=data.reply_to_id,
+        file_url=file_url
     )
 
     members_result = await db.execute(
@@ -143,40 +148,7 @@ async def send_message(
     members = members_result.scalars().all()
     member_ids = [m.user_id for m in members]
 
-    # Загружаем reply_to если есть
-    reply_data = None
-    if data.reply_to_id:
-        reply_result = await db.execute(
-            select(Message)
-            .where(Message.id == data.reply_to_id)
-            .options(selectinload(Message.sender))
-        )
-        reply_msg = reply_result.scalar_one_or_none()
-        if reply_msg:
-            reply_data = {
-                "id": reply_msg.id,
-                "content": reply_msg.content,
-                "sender_id": reply_msg.sender_id,
-                "sender_name": reply_msg.sender.display_name if reply_msg.sender else "Пользователь",
-                "message_type": reply_msg.message_type
-            }
-
-    formatted = {
-        "id": message.id,
-        "chat_id": message.chat_id,
-        "sender_id": message.sender_id,
-        "sender_name": current_user.display_name,
-        "sender_avatar": current_user.avatar_url,
-        "content": message.content,
-        "message_type": message.message_type,
-        "file_url": message.file_url,
-        "file_name": message.file_name,
-        "file_size": message.file_size,
-        "reply_to": reply_data,
-        "is_edited": False,
-        "reactions": {},
-        "created_at": message.created_at.isoformat()
-    }
+    formatted = _format_message(message)
 
     await manager.broadcast_to_chat_members(member_ids, {
         "type": "new_message",
@@ -241,22 +213,7 @@ async def upload_file(
     members = members_result.scalars().all()
     member_ids = [m.user_id for m in members]
 
-    formatted = {
-        "id": message.id,
-        "chat_id": message.chat_id,
-        "sender_id": message.sender_id,
-        "sender_name": current_user.display_name,
-        "sender_avatar": current_user.avatar_url,
-        "content": message.content,
-        "message_type": message.message_type,
-        "file_url": file_url,
-        "file_name": file.filename,
-        "file_size": len(content),
-        "reply_to": None,
-        "is_edited": False,
-        "reactions": {},
-        "created_at": message.created_at.isoformat()
-    }
+    formatted = _format_message(message)
 
     await manager.broadcast_to_chat_members(member_ids, {
         "type": "new_message",
@@ -350,6 +307,36 @@ async def edit_message(
 
     return {"status": "edited"}
 
+@router.post("/{chat_id}/avatar")
+async def upload_chat_avatar(
+    chat_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    # Check if user is admin or at least member
+    if not await ChatService.is_chat_member(db, chat_id, current_user.id):
+        raise HTTPException(status_code=403, detail="Нет доступа")
+
+    ext = os.path.splitext(file.filename)[1] if file.filename else ".jpg"
+    filename = f"chat_{chat_id}_{uuid.uuid4()}{ext}"
+    folder_path = os.path.join(settings.UPLOAD_DIR, "avatars")
+    os.makedirs(folder_path, exist_ok=True)
+    filepath = os.path.join(folder_path, filename)
+
+    content = await file.read()
+    async with aiofiles.open(filepath, "wb") as f:
+        await f.write(content)
+
+    # Update chat avatar
+    result = await db.execute(select(Chat).where(Chat.id == chat_id))
+    chat = result.scalar_one_or_none()
+    if chat:
+        chat.avatar_url = f"/uploads/avatars/{filename}"
+        await db.commit()
+
+    return {"avatar_url": f"/uploads/avatars/{filename}"}
+
 
 def _format_message(message: Message) -> dict:
     reactions_grouped = {}
@@ -385,5 +372,5 @@ def _format_message(message: Message) -> dict:
         "reply_to": reply_data,
         "is_edited": message.is_edited,
         "reactions": reactions_grouped,
-        "created_at": message.created_at.isoformat()
+        "created_at": message.created_at.isoformat() + "Z"
     }

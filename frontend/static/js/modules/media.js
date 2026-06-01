@@ -7,24 +7,38 @@ async function startVoiceRecord() {
 
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder = new MediaRecorder(stream);
+        
+        // Try different mime types
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+            ? 'audio/webm;codecs=opus' 
+            : 'audio/webm';
+            
+        mediaRecorder = new MediaRecorder(stream, { mimeType });
         recordedChunks = [];
         isRecording = true;
 
         mediaRecorder.ondataavailable = (e) => {
-            if (e.data.size > 0) recordedChunks.push(e.data);
+            if (e.data && e.data.size > 0) {
+                recordedChunks.push(e.data);
+            }
         };
 
         mediaRecorder.onstop = async () => {
-            const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+            const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
             stream.getTracks().forEach(t => t.stop());
-            await uploadVoiceMessage(blob);
+            if (blob.size > 0) {
+                await uploadVoiceMessage(blob);
+            } else {
+                showToast('Ошибка: запись пуста');
+            }
         };
 
-        mediaRecorder.start();
+        // Collect data in 200ms chunks to ensure dataavailable is called
+        mediaRecorder.start(200);
         document.getElementById('voice-indicator').style.display = 'flex';
         document.getElementById('attach-menu').style.display = 'none';
     } catch (e) {
+        console.error(e);
         showToast('Нет доступа к микрофону');
     }
 }

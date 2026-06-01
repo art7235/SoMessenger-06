@@ -37,8 +37,60 @@ document.addEventListener('click', (e) => {
     }
 });
 
-function showChatInfo() {
-    showToast('Информация о чате — в разработке 🚧');
+async function showChatInfo() {
+    let data;
+    let type; // 'chat' or 'channel'
+    let isOwner = false;
+
+    if (window.currentChatId) {
+        // Find chat in list
+        const chat = chatsList.find(c => c.id === window.currentChatId && !c._isChannel);
+        if (!chat) return;
+        data = chat;
+        type = 'chat';
+        isOwner = chat.is_group; // Members can change avatar for now, or you can check creator_id
+    } else if (currentChannelId) {
+        data = await api.getChannel(currentChannelId);
+        type = 'channel';
+        isOwner = data.is_owner;
+    } else {
+        return;
+    }
+
+    document.getElementById('info-title').textContent = type === 'chat' ? 'Группа' : 'Канал';
+    document.getElementById('info-name').textContent = data.name;
+    document.getElementById('info-desc').textContent = data.description || '';
+    document.getElementById('info-avatar').src = data.avatar_url || '';
+    
+    document.getElementById('info-avatar-edit').style.display = isOwner ? 'flex' : 'none';
+    
+    let extra = '';
+    if (type === 'channel') extra = `${data.subscribers_count} подписчиков`;
+    document.getElementById('info-extra').textContent = extra;
+
+    showModal('modal-info');
+}
+
+async function uploadInfoAvatar(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        let res;
+        if (window.currentChatId) {
+            res = await api.uploadChatAvatar(window.currentChatId, formData);
+        } else if (currentChannelId) {
+            res = await api.uploadChannelAvatar(currentChannelId, formData);
+        }
+        document.getElementById('info-avatar').src = res.avatar_url;
+        showToast('Аватар обновлен');
+        loadChats(); // Refresh sidebar
+    } catch (e) {
+        showToast('Ошибка загрузки: ' + e.message);
+    }
 }
 
 function openDonate() {

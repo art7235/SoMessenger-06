@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+sqlalchemy[asyncio]
+aiosqlite
+pydantic-settings
+python-multipart
+bcrypt
+python-jose[cryptography]
+email-validator
+aiofiles
+Pillow

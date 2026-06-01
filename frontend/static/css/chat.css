@@ -164,14 +164,25 @@
     white-space: nowrap;
 }
 
+/* Pseudo-element bridge to prevent closing when moving mouse from bubble to panel */
+.message-wrapper::after {
+    content: '';
+    position: absolute;
+    top: -10px;
+    bottom: -10px;
+    left: -20px;
+    right: -20px;
+    z-index: -1;
+}
+
 .message-wrapper.outgoing .message-actions-panel {
-    right: calc(100% + 8px);
-    top: 0;
+    right: calc(100% + 5px);
+    top: 5px;
 }
 
 .message-wrapper.incoming .message-actions-panel {
-    left: calc(100% + 8px);
-    top: 0;
+    left: calc(100% + 5px);
+    top: 5px;
 }
 
 .message-wrapper:hover .message-actions-panel {
@@ -214,15 +225,58 @@
 }
 
 /* Message Bubble */
-.message-bubble {
-    position: relative;
-    padding: 8px 12px;
-    border-radius: 18px;
-    font-size: 15px;
-    line-height: 1.45;
-    word-break: break-word;
-    max-width: 100%;
+.message-bubble.post-bubble {
+    width: 100%;
+    border-radius: 12px;
+}
+
+.post-meta-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    font-size: 13px;
+}
+
+.post-views {
+    color: var(--text-muted);
+}
+
+.post-comments-btn {
+    background: none;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.post-comments-btn:hover {
+    text-decoration: underline;
+}
+
+.join-bar {
+    padding: 12px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: center;
+}
+
+.join-btn {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 30px;
+    font-weight: 700;
+    cursor: pointer;
     transition: background 0.2s;
+}
+
+.join-btn:hover {
+    background: var(--accent-hover);
 }
 
 .message-wrapper.outgoing .message-bubble {

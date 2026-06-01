@@ -25,7 +25,7 @@ class UserService:
             display_name=display_name,
             verification_code=code,
             verification_code_expires=expires,
-            is_active=False,
+            is_active=True,
             is_verified=False
         )
         db.add(user)

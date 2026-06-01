@@ -76,7 +76,9 @@ async def upload_avatar(
     img.thumbnail((400, 400))
 
     filename = f"{uuid.uuid4()}.jpg"
-    filepath = os.path.join(settings.UPLOAD_DIR, "avatars", filename)
+    folder_path = os.path.join(settings.UPLOAD_DIR, "avatars")
+    os.makedirs(folder_path, exist_ok=True)
+    filepath = os.path.join(folder_path, filename)
 
     img.save(filepath, "JPEG", quality=85)
 

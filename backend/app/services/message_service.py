@@ -41,7 +41,7 @@ class MessageService:
             .where(Message.chat_id == chat_id, Message.is_deleted == False)
             .options(selectinload(Message.sender))
             .options(selectinload(Message.reactions))
-            .options(selectinload(Message.reply_to))
+            .options(selectinload(Message.reply_to).selectinload(Message.sender))
             .order_by(Message.created_at.asc())
             .limit(limit)
             .offset(offset)

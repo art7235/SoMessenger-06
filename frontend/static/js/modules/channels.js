@@ -1,128 +1,106 @@
 let channelsList = [];
 let currentChannelId = null;
+let isSubscribed = false;
 
 async function loadChannelsList() {
     try {
-        const [pubChannels, myChannels] = await Promise.all([
-            api.getChannels().catch(() => []),
-            api.getMyChannels().catch(() => [])
+        const [myChannels, joinedChannels] = await Promise.all([
+            api.getMyChannels().catch(() => []),
+            api.getJoinedChannels().catch(() => [])
         ]);
-
-        // Объединяем без дублей
         const map = new Map();
-        [...myChannels, ...pubChannels].forEach(c => map.set(c.id, c));
+        [...myChannels, ...joinedChannels].forEach(c => map.set(c.id, c));
         channelsList = Array.from(map.values());
         return channelsList;
     } catch (e) {
-        console.error('Ошибка загрузки каналов:', e);
         return [];
     }
 }
 
 async function openChannel(channelId) {
+    window.currentChannelId = null;
+    window.currentChatId = null;
     currentChannelId = channelId;
 
     document.getElementById('welcome-screen').style.display = 'none';
-    document.getElementById('active-chat').style.display = 'none';
-    document.getElementById('channel-view').style.display = 'flex';
+    document.getElementById('active-chat').style.display = 'flex';
 
-    if (window.innerWidth <= 768) {
-        document.getElementById('sidebar').classList.add('hidden');
-    }
+    if (window.innerWidth <= 768) document.getElementById('sidebar').classList.add('hidden');
 
-    // Активный элемент
     document.querySelectorAll('.chat-item').forEach(el => el.classList.remove('active'));
     const activeItem = document.querySelector(`[data-chat-id="${channelId}"][data-is-channel="1"]`);
     if (activeItem) activeItem.classList.add('active');
 
     try {
         const channel = await api.getChannel(channelId);
+        const joined = await api.getJoinedChannels();
+        isSubscribed = joined.some(c => c.id === channelId) || channel.is_owner;
 
-        document.getElementById('channel-title').textContent = channel.name;
-        document.getElementById('channel-subscribers').textContent =
-            `${channel.subscribers_count} подписчиков`;
-
-        const avatar = document.getElementById('channel-avatar');
+        document.getElementById('chat-title').textContent = channel.name;
+        document.getElementById('chat-status').textContent = `${channel.subscribers_count} подписчиков`;
+        const avatar = document.getElementById('chat-avatar');
         avatar.src = channel.avatar_url || '';
-        avatar.onerror = () => { avatar.src = ''; };
+        
+        const inputArea = document.getElementById('input-area');
+        const joinBar = document.getElementById('join-bar');
 
-        document.getElementById('post-btn').style.display = channel.is_owner ? 'flex' : 'none';
+        if (channel.is_owner) {
+            inputArea.style.display = 'flex';
+            joinBar.style.display = 'none';
+        } else {
+            inputArea.style.display = 'none';
+            joinBar.style.display = 'block';
+            document.getElementById('join-btn-text').textContent = isSubscribed ? 'ОТПИСАТЬСЯ' : 'ПОДПИСАТЬСЯ';
+        }
 
         await loadChannelPosts(channelId);
     } catch (e) {
         showToast('Ошибка загрузки канала');
-        console.error(e);
+    }
+}
+
+async function toggleSubscription() {
+    if (!currentChannelId) return;
+    try {
+        if (isSubscribed) {
+            await api.unsubscribeFromChannel(currentChannelId);
+            showToast('Вы отписались');
+        } else {
+            await api.subscribeToChannel(currentChannelId);
+            showToast('Вы подписаны!');
+        }
+        await openChannel(currentChannelId);
+        await loadChats();
+    } catch (e) {
+        showToast(e.message);
     }
 }
 
 async function loadChannelPosts(channelId) {
     try {
         const posts = await api.getChannelPosts(channelId);
-        renderPosts(posts);
-    } catch (e) {
-        console.error(e);
-    }
+        // Track views
+        posts.forEach(p => api.post(`/channels/${channelId}/posts/${p.id}/view`).catch(() => {}));
+        
+        const messages = posts.map(p => ({
+            id: p.id,
+            sender_id: 0,
+            sender_name: channelName = document.getElementById('chat-title').textContent,
+            content: p.content,
+            message_type: p.message_type,
+            file_url: p.file_url,
+            created_at: p.created_at,
+            views_count: p.views_count,
+            comments_count: p.comments_count,
+            reactions: p.reactions || {},
+            _isPost: true
+        }));
+        window.currentMessages = messages;
+        renderMessages(messages);
+        scrollToBottom();
+    } catch (e) {}
 }
 
-function renderPosts(posts) {
-    const container = document.getElementById('posts-list');
-    container.innerHTML = '';
-
-    if (posts.length === 0) {
-        container.innerHTML = `
-            <div style="text-align:center;padding:60px 20px;color:var(--text-muted)">
-                <div style="font-size:48px;margin-bottom:12px">📭</div>
-                <p>Постов пока нет</p>
-            </div>`;
-        return;
-    }
-
-    posts.forEach(post => {
-        const card = document.createElement('div');
-        card.className = 'post-card';
-
-        let mediaHtml = '';
-        if (post.file_url) {
-            if (post.message_type === 'image') {
-                mediaHtml = `<img src="${post.file_url}" class="post-media"
-                    onclick="openImageViewer('${post.file_url}')" loading="lazy">`;
-            } else if (post.message_type === 'video') {
-                mediaHtml = `<video src="${post.file_url}" class="post-media" controls></video>`;
-            }
-        }
-
-        const channelName = document.getElementById('channel-title')?.textContent || 'Канал';
-
-        card.innerHTML = `
-            <div class="post-header">
-                <div>
-                    <div class="post-channel-name">${escapeHtml(channelName)}</div>
-                    <div class="post-time">${formatTime(post.created_at)}</div>
-                </div>
-            </div>
-            ${mediaHtml}
-            ${post.content ? `<div class="post-content">${escapeHtml(post.content)}</div>` : ''}
-            <div class="post-footer">
-                <button class="post-action">👁 ${post.views_count || 0}</button>
-                <button class="post-action">💬 ${post.comments_count || 0}</button>
-            </div>`;
-
-        container.appendChild(card);
-    });
-}
-
-function closeChannel() {
-    currentChannelId = null;
-    document.getElementById('channel-view').style.display = 'none';
-    document.getElementById('welcome-screen').style.display = 'flex';
-    document.querySelectorAll('.chat-item').forEach(el => el.classList.remove('active'));
-
-    if (window.innerWidth <= 768) {
-        document.getElementById('sidebar').classList.remove('hidden');
-    }
-}
-
-// Создание канала
 function showCreateChannel() {
     hideMenu();
     document.getElementById('channel-name').value = '';
@@ -133,52 +111,11 @@ function showCreateChannel() {
 
 async function createChannel() {
     const name = document.getElementById('channel-name').value.trim();
-    const username = document.getElementById('channel-username').value.trim().replace('@', '') || null;
-    const description = document.getElementById('channel-desc').value.trim() || null;
-
-    if (!name) {
-        showToast('Введите название канала');
-        return;
-    }
-
+    if (!name) return showToast('Введите название');
     try {
-        const data = await api.createChannel({
-            name,
-            username,
-            description,
-            is_public: true
-        });
+        const data = await api.createChannel({ name, is_public: true });
         closeModal();
-        showToast('Канал создан! 🎉');
-
-        // Перезагружаем список и открываем канал
         await loadChats();
         openChannel(data.id);
-    } catch (e) {
-        showToast('Ошибка: ' + e.message);
-        console.error(e);
-    }
-}
-
-// Создание поста
-function showCreatePost() {
-    document.getElementById('post-content').value = '';
-    showModal('modal-post');
-}
-
-async function createPost() {
-    const content = document.getElementById('post-content').value.trim();
-    if (!content || !currentChannelId) {
-        showToast('Введите текст поста');
-        return;
-    }
-
-    try {
-        await api.createPost(currentChannelId, content);
-        closeModal();
-        showToast('Пост опубликован! ✓');
-        await loadChannelPosts(currentChannelId);
-    } catch (e) {
-        showToast('Ошибка: ' + e.message);
-    }
+    } catch (e) { showToast(e.message); }
 }

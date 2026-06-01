@@ -29,9 +29,10 @@ app.include_router(stickers.router, prefix="/api")
 app.include_router(ws.router)
 
 # Uploads
-uploads_dir = os.path.join(os.path.dirname(__file__), "uploads")
-os.makedirs(uploads_dir, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+for sub in ["media", "voice", "files", "avatars"]:
+    os.makedirs(os.path.join(settings.UPLOAD_DIR, sub), exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 # Frontend static
 frontend_dir = os.path.join(os.path.dirname(__file__), "..", "frontend")
@@ -75,5 +76,5 @@ async def startup():
     print("✅ SoMessenger запущен!")
     print(f"📡 API: http://localhost:8000/api")
     print(f"🌐 Фронт: http://localhost:8000")
-    print(f"📁 Uploads: {uploads_dir}")
+    print(f"📁 Uploads: {settings.UPLOAD_DIR}")
     print(f"🖥️ Frontend: {frontend_dir}")

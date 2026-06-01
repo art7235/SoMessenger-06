@@ -150,7 +150,7 @@
                     </div>
 
                     <!-- Message Input -->
-                    <div class="message-input-area">
+                    <div class="message-input-area" id="input-area">
                         <button class="attach-btn" onclick="showAttachMenu()" title="Прикрепить">📎</button>
 
                         <div id="attach-menu" class="attach-menu" style="display:none">
@@ -187,6 +187,10 @@
                             ontouchend="stopVoiceRecord()">🎤</button>
                     </div>
 
+                    <div id="join-bar" style="display:none; padding:15px; background:var(--bg-secondary); border-top:1px solid var(--border); text-align:center">
+                        <button id="join-btn-text" onclick="toggleSubscription()" class="auth-btn primary" style="width:auto; margin:0; padding:10px 40px">ПОДПИСАТЬСЯ</button>
+                    </div>
+
                     <!-- Sticker Picker -->
                     <div id="sticker-picker" class="sticker-picker" style="display:none">
                         <div class="sticker-header">
@@ -209,6 +213,7 @@
                             </div>
                         </div>
                         <button id="post-btn" class="icon-btn" onclick="showCreatePost()" style="display:none">✏️</button>
+                        <button id="subscribe-btn" class="auth-btn primary" style="width:auto;margin:0;padding:5px 15px;display:none" onclick="toggleSubscription()">Подписаться</button>
                     </div>
                     <div id="posts-list" class="posts-list"></div>
                 </div>
@@ -292,10 +297,33 @@
             </div>
         </div>
 
+        <!-- Chat/Channel Info -->
+        <div id="modal-info" class="modal" style="display:none">
+            ...
+        </div>
+
+        <!-- Comments Modal -->
+        <div id="modal-comments" class="modal" style="display:none; max-width:600px; width:95%">
+            <div class="modal-header">
+                <h3>Комментарии</h3>
+                <button onclick="closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div id="comments-container" style="height:300px; overflow-y:auto; padding:10px; background:var(--bg-primary); border-radius:10px; margin-bottom:15px"></div>
+                <div style="display:flex; gap:10px">
+                    <input type="text" id="comment-input" placeholder="Написать комментарий..." class="auth-input" style="margin:0">
+                    <button onclick="submitComment()" class="auth-btn primary" style="width:auto; margin:0; padding:0 20px">➔</button>
+                </div>
+            </div>
+        </div>
+
     </div>
 
     <!-- Toast -->
     <div id="toast" class="toast" style="display:none"></div>
+    <div id="copy-code-hint" style="display:none; position:fixed; top:20px; right:20px; background:var(--accent); color:white; padding:15px; border-radius:10px; z-index:10000; box-shadow:0 4px 15px rgba(0,0,0,0.5)">
+        Код подтверждения: <b id="hint-code-val"></b>
+    </div>
 
     <!-- Voice Indicator -->
     <div id="voice-indicator" class="voice-indicator" style="display:none">

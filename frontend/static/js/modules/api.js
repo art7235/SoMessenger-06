@@ -102,7 +102,13 @@ const api = {
     async getMyChannels() { return this.get('/channels/my'); },
     async createChannel(data) { return this.post('/channels/', data); },
     async getChannel(id) { return this.get(`/channels/${id}`); },
+    async searchChannels(q) { return this.get(`/channels/search?q=${encodeURIComponent(q)}`); },
     async getChannelPosts(channelId) { return this.get(`/channels/${channelId}/posts`); },
+    async subscribeToChannel(channelId) { return this.post(`/channels/${channelId}/subscribe`, {}); },
+    async unsubscribeFromChannel(channelId) { return this.post(`/channels/${channelId}/unsubscribe`, {}); },
+    async uploadChannelAvatar(channelId, formData) { return this.upload(`/channels/${channelId}/avatar`, formData); },
+    async uploadChatAvatar(chatId, formData) { return this.upload(`/chats/${chatId}/avatar`, formData); },
+    async getJoinedChannels() { return this.get('/channels/joined'); },
     async createPost(channelId, content) {
         return this.post(`/channels/${channelId}/posts`, { content });
     },

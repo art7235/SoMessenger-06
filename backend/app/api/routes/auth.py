@@ -35,6 +35,22 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Пароль должен быть не менее 6 символов")
 
     user = await UserService.create_user(db, data.username, data.email, data.password, data.display_name)
+    
+    if user.is_verified:
+        token = create_access_token({"sub": str(user.id)})
+        return {
+            "message": "Успешная регистрация",
+            "access_token": token,
+            "token_type": "bearer",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "display_name": user.display_name,
+                "email": user.email,
+                "avatar_url": user.avatar_url
+            }
+        }
+        
     return {"message": "Код отправлен на почту", "user_id": user.id}
 
 @router.post("/verify")

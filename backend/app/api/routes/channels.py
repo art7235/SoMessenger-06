@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 from app.models.user import User
-from app.models.channel import Channel, ChannelPost, PostComment
+from app.models.channel import Channel, ChannelPost, PostComment, ChannelSubscriber
 from app.api.routes.users import get_current_user
 from app.core.config import settings
 from pydantic import BaseModel
@@ -95,6 +95,51 @@ async def get_my_channels(
         for c in channels
     ]
 
+@router.get("/joined")
+async def get_joined_channels(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(Channel)
+        .join(ChannelSubscriber)
+        .where(ChannelSubscriber.user_id == current_user.id)
+    )
+    channels = result.scalars().all()
+    return [
+        {
+            "id": c.id,
+            "name": c.name,
+            "description": c.description,
+            "username": c.username,
+            "avatar_url": c.avatar_url,
+            "subscribers_count": c.subscribers_count
+        }
+        for c in channels
+    ]
+
+@router.get("/search")
+async def search_channels(
+    q: str,
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(Channel).where(
+            (Channel.name.ilike(f"%{q}%")) | (Channel.username.ilike(f"%{q}%"))
+        ).limit(20)
+    )
+    channels = result.scalars().all()
+    return [
+        {
+            "id": c.id,
+            "name": c.name,
+            "username": c.username,
+            "avatar_url": c.avatar_url,
+            "subscribers_count": c.subscribers_count
+        }
+        for c in channels
+    ]
+
 @router.get("/{channel_id}")
 async def get_channel(
     channel_id: int,
@@ -117,6 +162,78 @@ async def get_channel(
         "owner_id": channel.owner_id,
         "is_owner": channel.owner_id == current_user.id
     }
+
+@router.post("/{channel_id}/subscribe")
+async def subscribe_to_channel(
+    channel_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(ChannelSubscriber).where(
+            ChannelSubscriber.channel_id == channel_id,
+            ChannelSubscriber.user_id == current_user.id
+        )
+    )
+    if result.scalar_one_or_none():
+        return {"message": "Уже подписан"}
+
+    sub = ChannelSubscriber(channel_id=channel_id, user_id=current_user.id)
+    db.add(sub)
+    
+    channel_result = await db.execute(select(Channel).where(Channel.id == channel_id))
+    channel = channel_result.scalar_one_or_none()
+    if channel:
+        channel.subscribers_count += 1
+        
+    await db.commit()
+    return {"status": "ok"}
+
+@router.post("/{channel_id}/unsubscribe")
+async def unsubscribe_from_channel(
+    channel_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(ChannelSubscriber).where(
+            ChannelSubscriber.channel_id == channel_id,
+            ChannelSubscriber.user_id == current_user.id
+        )
+    )
+    sub = result.scalar_one_or_none()
+    if sub:
+        await db.delete(sub)
+        channel_result = await db.execute(select(Channel).where(Channel.id == channel_id))
+        channel = channel_result.scalar_one_or_none()
+        if channel and channel.subscribers_count > 0:
+            channel.subscribers_count -= 1
+        await db.commit()
+    return {"status": "ok"}
+
+@router.post("/{channel_id}/avatar")
+async def upload_channel_avatar(
+    channel_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(select(Channel).where(Channel.id == channel_id))
+    channel = result.scalar_one_or_none()
+    if not channel or channel.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Нет прав")
+
+    ext = os.path.splitext(file.filename)[1] if file.filename else ".jpg"
+    filename = f"channel_{channel_id}_{uuid.uuid4()}{ext}"
+    filepath = os.path.join(settings.UPLOAD_DIR, "avatars", filename)
+
+    content = await file.read()
+    async with aiofiles.open(filepath, "wb") as f:
+        await f.write(content)
+
+    channel.avatar_url = f"/uploads/avatars/{filename}"
+    await db.commit()
+    return {"avatar_url": channel.avatar_url}
 
 @router.get("/{channel_id}/posts")
 async def get_channel_posts(
@@ -147,10 +264,25 @@ async def get_channel_posts(
             "views_count": p.views_count,
             "comments_count": len(p.comments),
             "reactions": {},
-            "created_at": p.created_at.isoformat()
+            "created_at": p.created_at.isoformat() + "Z" # Add Z for UTC
         }
         for p in posts
     ]
+
+@router.post("/{channel_id}/posts/{post_id}/view")
+async def increment_post_view(
+    channel_id: int,
+    post_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    from sqlalchemy import update
+    await db.execute(
+        update(ChannelPost)
+        .where(ChannelPost.id == post_id)
+        .values(views_count=ChannelPost.views_count + 1)
+    )
+    await db.commit()
+    return {"status": "ok"}
 
 @router.post("/{channel_id}/posts")
 async def create_post(

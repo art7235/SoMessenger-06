@@ -17,6 +17,18 @@ class Channel(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     posts = relationship("ChannelPost", back_populates="channel")
+    subscribers = relationship("ChannelSubscriber", back_populates="channel")
+
+class ChannelSubscriber(Base):
+    __tablename__ = "channel_subscribers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    channel_id = Column(Integer, ForeignKey("channels.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    channel = relationship("Channel", back_populates="subscribers")
+    user = relationship("User")
 
 class ChannelPost(Base):
     __tablename__ = "channel_posts"

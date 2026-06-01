@@ -89,10 +89,20 @@ document.addEventListener('DOMContentLoaded', () => {
         clearAuthError();
 
         try {
-            await api.register({ display_name: displayName, username, email, password });
-            pendingEmail = email;
-            showVerify();
-            showToast('Код отправлен на ' + email);
+            const data = await api.register({ display_name: displayName, username, email, password });
+            if (data.access_token) {
+                api.setToken(data.access_token);
+                localStorage.setItem('user', JSON.stringify(data.user));
+                window.currentUser = data.user;
+                startApp(data.user);
+                showToast('Добро пожаловать! 🎉');
+            } else {
+                pendingEmail = email;
+                showVerify();
+                showToast('Код подтверждения отправлен на ' + email);
+                // В демонстрационных целях, если нет реального SMTP, код придет в консоль браузера (имитация)
+                console.log("DEBUG: Код подтверждения отправлен на сервер. Проверьте консоль сервера.");
+            }
         } catch (e) {
             showAuthError(e.message);
         } finally {
